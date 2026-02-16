@@ -1,0 +1,5 @@
+{
+  "name": "TCP/IP Drill Instructor",
+  "description": "A rigorous, terminal-style quiz application for mastering TCP/IP fundamentals. Features practical scenarios, packet analysis, and ASCII art visualizations powered by Gemini.",
+  "requestFramePermissions": []
+}
