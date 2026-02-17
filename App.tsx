@@ -1,10 +1,12 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { CATEGORIES, Difficulty, GameState, QuizQuestion } from './types';
+import { CATEGORIES, Difficulty, GameState, StudyModule } from './types';
 import { generateQuizQuestion } from './services/geminiService';
+import { STUDY_MODULES } from './services/studyData';
 import { TerminalContainer, TerminalHeader, TerminalButton, LoadingCursor } from './components/TerminalUI';
 import { QuizView } from './components/QuizView';
 import { FeedbackView } from './components/FeedbackView';
-import { ShieldAlert, Terminal, Activity, Cpu } from 'lucide-react';
+import { StudyMenuView, StudyContentView } from './components/StudyView';
+import { ShieldAlert, Terminal, Activity, Cpu, BookOpen } from 'lucide-react';
 
 const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameState>({
@@ -19,8 +21,19 @@ const App: React.FC = () => {
   // Sound effect ref (conceptual, not implemented with files to keep it simple/clean)
   const contentRef = useRef<HTMLDivElement>(null);
 
+  // Scroll to top on new question or feedback or study content
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [gameState.status, gameState.currentQuestion, gameState.selectedStudyModule]);
+
   const startQuiz = async (difficulty: Difficulty) => {
-    setGameState(prev => ({ ...prev, status: 'loading', selectedDifficulty: difficulty }));
+    setGameState(prev => ({ 
+      ...prev, 
+      status: 'loading', 
+      selectedDifficulty: difficulty,
+      // Clear study selection when starting quiz
+      selectedStudyModule: null 
+    }));
     
     try {
       const question = await generateQuizQuestion(difficulty);
@@ -38,6 +51,14 @@ const App: React.FC = () => {
         errorMessage: '教官AIとの接続に失敗。ネットワークまたはAPIキーを確認せよ。'
       }));
     }
+  };
+
+  const openStudyMenu = () => {
+    setGameState(prev => ({ ...prev, status: 'study_menu', selectedStudyModule: null }));
+  };
+
+  const openStudyChapter = (module: StudyModule) => {
+    setGameState(prev => ({ ...prev, status: 'study_content', selectedStudyModule: module }));
   };
 
   const handleAnswer = (index: number) => {
@@ -73,10 +94,23 @@ const App: React.FC = () => {
     });
   };
 
+  const goBackToStudyMenu = () => {
+    setGameState(prev => ({ ...prev, status: 'study_menu', selectedStudyModule: null }));
+  };
+
+  // Common wrapper with safe scrolling layout
+  const MainWrapper: React.FC<{ children: React.ReactNode }> = ({ children }) => (
+    <main className="min-h-screen bg-[#050505] text-green-500 font-mono w-full flex flex-col items-center py-8 px-4 md:py-12">
+      <div className="w-full max-w-4xl my-auto" ref={contentRef}>
+        {children}
+      </div>
+    </main>
+  );
+
   // Intro Screen
   if (gameState.status === 'intro') {
     return (
-      <main className="min-h-screen bg-[#050505] text-green-500 font-mono p-4 flex items-center justify-center">
+      <MainWrapper>
         <TerminalContainer>
           <div className="text-center space-y-6">
             <div className="flex justify-center mb-6">
@@ -98,58 +132,96 @@ const App: React.FC = () => {
                <p> > 目標: RFC完全準拠 <LoadingCursor /></p>
             </div>
 
-            <div className="pt-8">
-              <h3 className="text-green-500 mb-4 font-bold uppercase tracking-widest text-sm">訓練モジュール選択</h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {CATEGORIES.map(cat => (
-                  <TerminalButton key={cat.id} onClick={() => startQuiz(cat.id)}>
-                     <div className="flex flex-col items-start">
-                        <span className="font-bold text-lg">{cat.label}</span>
-                        <span className="text-xs text-green-700 normal-case">{cat.description}</span>
-                     </div>
-                  </TerminalButton>
-                ))}
+            <div className="pt-4 flex flex-col gap-6">
+              <div>
+                <h3 className="text-green-500 mb-4 font-bold uppercase tracking-widest text-sm">基礎学習 (PRE-TRAINING)</h3>
+                <TerminalButton onClick={openStudyMenu} className="w-full border-dashed border-green-700 hover:border-green-500">
+                  <BookOpen className="w-5 h-5" /> 基礎訓練マニュアルを読む
+                </TerminalButton>
+              </div>
+
+              <div>
+                <h3 className="text-green-500 mb-4 font-bold uppercase tracking-widest text-sm">実戦演習 (DRILL MODULES)</h3>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {CATEGORIES.map(cat => (
+                    <TerminalButton key={cat.id} onClick={() => startQuiz(cat.id)}>
+                      <div className="flex flex-col items-start">
+                          <span className="font-bold text-lg">{cat.label}</span>
+                          <span className="text-xs text-green-700 normal-case">{cat.description}</span>
+                      </div>
+                    </TerminalButton>
+                  ))}
+                </div>
               </div>
             </div>
           </div>
         </TerminalContainer>
-      </main>
+      </MainWrapper>
+    );
+  }
+
+  // Study Menu Screen
+  if (gameState.status === 'study_menu') {
+    return (
+      <MainWrapper>
+        <TerminalContainer>
+          <StudyMenuView 
+            modules={STUDY_MODULES} 
+            onSelectModule={openStudyChapter} 
+            onBack={resetGame}
+          />
+        </TerminalContainer>
+      </MainWrapper>
+    );
+  }
+
+  // Study Content Screen
+  if (gameState.status === 'study_content' && gameState.selectedStudyModule) {
+    return (
+      <MainWrapper>
+        <TerminalContainer>
+          <StudyContentView 
+            module={gameState.selectedStudyModule} 
+            onBack={goBackToStudyMenu}
+            onStartQuiz={startQuiz}
+          />
+        </TerminalContainer>
+      </MainWrapper>
     );
   }
 
   // Loading Screen
   if (gameState.status === 'loading') {
     return (
-      <main className="min-h-screen bg-[#050505] text-green-500 font-mono p-4 flex items-center justify-center">
-        <TerminalContainer className="items-center justify-center h-96">
+      <MainWrapper>
+        <TerminalContainer className="items-center justify-center min-h-[300px]">
           <Activity className="w-16 h-16 text-green-500 animate-spin mb-6" />
-          <h2 className="text-2xl font-bold animate-pulse">シナリオ生成中...</h2>
-          <div className="w-64 h-2 bg-green-900 rounded mt-4 overflow-hidden relative">
+          <h2 className="text-2xl font-bold animate-pulse text-center">シナリオ生成中...</h2>
+          <div className="w-full max-w-xs h-2 bg-green-900 rounded mt-4 overflow-hidden relative">
              <div className="absolute top-0 left-0 h-full bg-green-500 animate-[progress_2s_ease-in-out_infinite] w-full origin-left transform scale-x-0"></div>
           </div>
           <p className="mt-4 text-green-700 text-sm">RFC 791/793 照会中...</p>
         </TerminalContainer>
-      </main>
+      </MainWrapper>
     );
   }
 
   // Error Screen
   if (gameState.status === 'error') {
     return (
-      <main className="min-h-screen bg-[#050505] text-green-500 font-mono p-4 flex items-center justify-center">
+      <MainWrapper>
         <TerminalContainer>
            <TerminalHeader title="システムエラー" />
            <p className="text-red-500">{gameState.errorMessage}</p>
            <TerminalButton variant="danger" onClick={resetGame}>システム再起動</TerminalButton>
         </TerminalContainer>
-      </main>
+      </MainWrapper>
     );
   }
 
   // Quiz & Feedback Screens
   return (
-    <main className="min-h-screen bg-[#050505] text-green-500 font-mono p-4 flex items-center justify-center">
-      <div className="w-full max-w-4xl" ref={contentRef}>
+    <MainWrapper>
         
         {/* Stats Bar */}
         <div className="flex justify-between items-center mb-4 px-2 font-bold text-xs md:text-sm uppercase tracking-wider text-green-700">
@@ -198,8 +270,7 @@ const App: React.FC = () => {
              <button onClick={resetGame} className="hover:text-green-500 transition-colors uppercase">[ セッション中止 ]</button>
            </div>
         </TerminalContainer>
-      </div>
-    </main>
+    </MainWrapper>
   );
 };
 

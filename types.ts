@@ -11,8 +11,21 @@ export interface QuizQuestion {
   explanation: string; // The "Teacher's" detailed breakdown
 }
 
+export interface StudyChapter {
+  title: string;
+  content: string;
+  asciiArt?: string;
+}
+
+export interface StudyModule {
+  id: Difficulty;
+  title: string;
+  description: string;
+  chapters: StudyChapter[];
+}
+
 export interface GameState {
-  status: 'intro' | 'loading' | 'question' | 'feedback' | 'error';
+  status: 'intro' | 'loading' | 'question' | 'feedback' | 'error' | 'study_menu' | 'study_content';
   selectedDifficulty: Difficulty | null;
   currentQuestion: QuizQuestion | null;
   userAnswerIndex: number | null;
@@ -21,6 +34,7 @@ export interface GameState {
     total: number;
     correct: number;
   };
+  selectedStudyModule?: StudyModule | null;
   errorMessage?: string;
 }
 
